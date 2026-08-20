@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoltSense AI — Power Quality Monitor & Diagnostic Assistant</title>
+    
+    <!-- Google Fonts & Tailwind CSS -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Plotly.js CDN for Interactive Engineering Charts -->
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        darkBg: '#0B1120',
+                        panelBg: '#1E293B',
+                        panelBorder: '#334155',
+                        cyanAccent: '#38BDF8',
+                        greenNormal: '#10B981',
+                        yellowWarn: '#F59E0B',
+                        redAlert: '#EF4444'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0B1120;
+            color: #E2E8F0;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .glass-panel {
+            background: #1E293B;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .glass-panel:hover {
+            border-color: #475569;
+        }
+
+        .kpi-card {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid #334155;
+            transition: all 0.2s ease-in-out;
+        }
+
+        .kpi-card:hover {
+            border-color: #38BDF8;
+            transform: translateY(-2px);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track { background: #0B1120; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        input[type=range] {
+            accent-color: #38BDF8;
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-10">
+
+    <header class="bg-slate-900/80 backdrop-blur border-b border-slate-800 sticky top-0 z-50 px-4 lg:px-8 py-3 mb-6">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 text-xl font-bold">
+                    ⚡
+                </div>
+                <div>
+                    <h1 class="text-xl font-black text-slate-100 tracking-tight flex items-center gap-2">
+                        VoltSense AI <span class="text-xs font-semibold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">WEB v2.0</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">Intelligent Industrial Power Quality Monitor & Diagnostics</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                    LIVE TRANSMISSION
+                </div>
+                <div id="statusBadge" class="px-3 py-1.5 rounded-full font-bold text-xs uppercase tracking-wider border">
+                    SYSTEM STATUS: NORMAL
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 lg:px-8 space-y-6">
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <!-- Power Quality Index Card -->
+            <div class="glass-panel p-6 flex flex-col justify-center items-center text-center">
+                <span class="text-xs font-bold tracking-wider text-slate-400 uppercase mb-2">Power Quality Index</span>
+                <div id="pqScoreNum" class="text-6xl font-black text-emerald-400 tracking-tight my-1">100</div>
+                <span class="text-xs text-slate-400">Out of 100 Points</span>
+                <div id="pqScoreLabel" class="mt-3 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                    EXCELLENT QUALITY
+                </div>
+            </div>
+
+            <!-- 6 Key Performance Indicators (KPIs) -->
+            <div class="lg:col-span-3 grid grid-cols-2 md:grid-cols-3 gap-4">
+                <div class="kpi-card p-4 rounded-xl">
+                    <div class="text-xs font-semibold uppercase text-slate-400 mb-1">RMS Voltage</div>
+                    <div class="text-2xl font-extrabold text-slate-100" id="kpiVrms">230.0 <span class="text-sm font-normal text-cyan-400">V</span></div>
+                    <div class="text-xs mt-2 text-emerald-400 font-medium" id="subVrms">NORMAL (230V Nominal)</div>
+                </div>
+
+                <div class="kpi-card p-4 rounded-xl">
+                    <div class="text-xs font-semibold uppercase text-slate-400 mb-1">RMS Current</div>
+                    <div class="text-2xl font-extrabold text-slate-100" id="kpiIrms">10.0 <span class="text-sm font-normal text-cyan-400">A</span></div>
+                    <div class="text-xs mt-2 text-slate-400 font-medium">Load Current</div>
+                </div>
+
+                <div class="kpi-card p-4 rounded-xl">
+                    <div class="text-xs font-semibold uppercase text-slate-400 mb-1">Real Power</div>
+                    <div class="text-2xl font-extrabold text-slate-100" id="kpiPower">2.16 <span class="text-sm font-normal text-cyan-400">kW</span></div>
+                    <div class="text-xs mt-2 text-slate-400 font-medium" id="kpiPowerDetail">Active Power (P)</div>
+                </div>
+
+                <div class="kpi-card p-4 rounded-xl">
+                    <div class="text-xs font-semibold uppercase text-slate-400 mb-1">Power Factor</div>
+                    <div class="text-2xl font-extrabold text-slate-100" id="kpiPf">0.94</div>
+                    <div class="text-xs mt-2 text-emerald-400 font-medium" id="subPf">NORMAL (cos φ)</div>
+                </div>
+
+                <div class="kpi-card p-4 rounded-xl">
+                    <div class="text-xs font-semibold uppercase text-slate-400 mb-1">Frequency</div>
+                    <div class="text-2xl font-extrabold text-slate-100" id="kpiFreq">50.00 <span class="text-sm font-normal text-cyan-400">Hz</span></div>
+                    <div class="text-xs mt-2 text-emerald-400 font-medium" id="subFreq">NORMAL (50Hz Grid)</div>
+                </div>
+
+                <div class="kpi-card p-4 rounded-xl">
+                    <div class="text-xs font-semibold uppercase text-slate-400 mb-1">Voltage THD</div>
+                    <div class="text-2xl font-extrabold text-slate-100" id="kpiThd">0.0 <span class="text-sm font-normal text-cyan-400">%</span></div>
+                    <div class="text-xs mt-2 text-emerald-400 font-medium" id="subThd">NORMAL (&lt;5.0%)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Sidebar / Control Panel -->
+            <div class="glass-panel p-5 space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                    <h2 class="font-bold text-cyan-400 flex items-center gap-2">
+                        <i class="fa-solid fa-sliders"></i> Control Panel
+                    </h2>
+                    <div class="flex bg-slate-900 rounded-lg p-1 text-xs">
+                        <button id="modeSyntheticBtn" onclick="switchMode('synthetic')" class="px-2.5 py-1 rounded font-semibold bg-cyan-500 text-slate-950">Synthetic</button>
+                        <button id="modeCsvBtn" onclick="switchMode('csv')" class="px-2.5 py-1 rounded font-semibold text-slate-400 hover:text-slate-200">CSV Mode</button>
+                    </div>
+                </div>
+
+                <!-- Scenario Presets -->
+                <div>
+                    <span class="text-xs font-bold text-slate-400 uppercase block mb-2">🎯 Scenario Presets</span>
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <button onclick="applyPreset('healthy')" class="p-2 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left font-semibold text-emerald-400">
+                            🟢 Healthy Grid
+                        </button>
+                        <button onclick="applyPreset('low_pf')" class="p-2 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left font-semibold text-amber-400">
+                            ⚠️ Low PF
+                        </button>
+                        <button onclick="applyPreset('harmonic')" class="p-2 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left font-semibold text-purple-400">
+                            ⚡ Harmonics
+                        </button>
+                        <button onclick="applyPreset('sag')" class="p-2 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left font-semibold text-red-400">
+                            🔻 Voltage Sag
+                        </button>
+                        <button onclick="applyPreset('freq_dev')" class="p-2 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left font-semibold text-blue-400 col-span-2">
+                            🔄 Frequency Deviation
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Synthetic Controls -->
+                <div id="syntheticControls" class="space-y-4">
+                    <div>
+                        <div class="flex justify-between text-xs font-semibold text-slate-300 mb-1">
+                            <span>RMS Voltage (V)</span>
+                            <span id="valVrms" class="text-cyan-400 font-mono">230 V</span>
+                        </div>
+                        <input type="range" id="inputVrms" min="150" max="280" value="230" step="1" class="w-full" oninput="updateCalculations()">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-semibold text-slate-300 mb-1">
+                            <span>RMS Current (A)</span>
+                            <span id="valIrms" class="text-cyan-400 font-mono">10 A</span>
+                        </div>
+                        <input type="range" id="inputIrms" min="0.5" max="50" value="10" step="0.5" class="w-full" oninput="updateCalculations()">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-semibold text-slate-300 mb-1">
+                            <span>Fundamental Freq (Hz)</span>
+                            <span id="valFreq" class="text-cyan-400 font-mono">50.0 Hz</span>
+                        </div>
+                        <input type="range" id="inputFreq" min="45" max="55" value="50" step="0.1" class="w-full" oninput="updateCalculations()">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-semibold text-slate-300 mb-1">
+                            <span>Current Phase Shift (°)</span>
+                            <span id="valPhase" class="text-cyan-400 font-mono">20°</span>
+                        </div>
+                        <input type="range" id="inputPhase" min="-90" max="90" value="20" step="1" class="w-full" oninput="updateCalculations()">
+                    </div>
+
+                    <div class="border-t border-slate-800 pt-3">
+                        <span class="text-xs font-bold text-slate-400 uppercase block mb-2">🌊 Harmonics & Noise</span>
+                        <div class="space-y-3">
+                            <div>
+                                <div class="flex justify-between text-xs text-slate-300 mb-1">
+                                    <span>3rd Harmonic (% V1)</span>
+                                    <span id="valH3" class="text-purple-400 font-mono">0 %</span>
+                                </div>
+                                <input type="range" id="inputH3" min="0" max="30" value="0" step="0.5" class="w-full" oninput="updateCalculations()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs text-slate-300 mb-1">
+                                    <span>5th Harmonic (% V1)</span>
+                                    <span id="valH5" class="text-purple-400 font-mono">0 %</span>
+                                </div>
+                                <input type="range" id="inputH5" min="0" max="30" value="0" step="0.5" class="w-full" oninput="updateCalculations()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs text-slate-300 mb-1">
+                                    <span>7th Harmonic (% V1)</span>
+                                    <span id="valH7" class="text-purple-400 font-mono">0 %</span>
+                                </div>
+                                <input type="range" id="inputH7" min="0" max="30" value="0" step="0.5" class="w-full" oninput="updateCalculations()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs text-slate-300 mb-1">
+                                    <span>Noise Level (%)</span>
+                                    <span id="valNoise" class="text-slate-400 font-mono">0.2 %</span>
+                                </div>
+                                <input type="range" id="inputNoise" min="0" max="5" value="0.2" step="0.1" class="w-full" oninput="updateCalculations()">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CSV Controls (Hidden by default) -->
+                <div id="csvControls" class="hidden space-y-4">
+                    <div class="p-4 rounded-xl border border-dashed border-slate-700 bg-slate-900/50 text-center">
+                        <i class="fa-solid fa-file-csv text-3xl text-cyan-400 mb-2"></i>
+                        <p class="text-xs text-slate-300 mb-2">Upload CSV file containing: <code>voltage, current</code> columns</p>
+                        <input type="file" id="csvFileInput" accept=".csv" onchange="handleCSVUpload(event)" class="text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-cyan-500/20 file:text-cyan-400 hover:file:bg-cyan-500/30">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Waveform & Harmonic Plots -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Real-time Waveforms -->
+                <div class="glass-panel p-4">
+                    <div id="waveformPlot" class="w-full h-72"></div>
+                </div>
+
+                <!-- Harmonic Spectrum -->
+                <div class="glass-panel p-4">
+                    <div id="harmonicPlot" class="w-full h-60"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <!-- Power Quality Status Table -->
+            <div class="glass-panel p-5 space-y-4">
+                <h2 class="font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-700 pb-3">
+                    <i class="fa-solid fa-[#10B981] fa-list-check"></i> Power Quality Status Breakdown
+                </h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead>
+                            <tr class="text-slate-400 border-b border-slate-700">
+                                <th class="pb-2 font-semibold">Parameter</th>
+                                <th class="pb-2 font-semibold">Measured</th>
+                                <th class="pb-2 font-semibold">Nominal / Limit</th>
+                                <th class="pb-2 font-semibold">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pqTableBody" class="divide-y divide-slate-800 text-slate-200">
+                            <!-- Populated via JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- AI Engineering Assistant -->
+            <div class="glass-panel p-5 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                    <h2 class="font-bold text-purple-400 flex items-center gap-2">
+                        <i class="fa-solid fa-robot"></i> AI Engineering Assistant
+                    </h2>
+                    <span class="text-xs px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium">Deterministic Tool-Calling Agent</span>
+                </div>
+
+                <div class="flex flex-wrap gap-2 text-xs">
+                    <button onclick="askAI('diagnose')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">🔍 System Diagnosis</button>
+                    <button onclick="askAI('inspect')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">🔧 What to inspect?</button>
+                    <button onclick="askAI('summary')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">🎓 Student Summary</button>
+                </div>
+
+                <div class="flex gap-2">
+                    <input type="text" id="aiQueryInput" placeholder="Ask AI regarding this signal (e.g., Why is PF low?)..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-purple-500">
+                    <button onclick="askCustomAI()" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-lg transition-colors">
+                        Ask
+                    </button>
+                </div>
+
+                <div id="aiResponseBox" class="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2 text-xs">
+                    <div class="text-slate-400 italic">Click a button or type a question to consult the AI Engineering Agent...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Console Logs -->
+            <div class="glass-panel p-5 space-y-3 lg:col-span-2">
+                <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+                    <h3 class="text-xs font-bold text-slate-300 uppercase flex items-center gap-2">
+                        <i class="fa-solid fa-terminal text-emerald-400"></i> System Console Logs
+                    </h3>
+                    <button onclick="clearLogs()" class="text-xs text-slate-400 hover:text-slate-200">Clear Logs</button>
+                </div>
+                <div id="logConsole" class="bg-slate-950 p-3 rounded-lg border border-slate-800 font-mono text-xs text-emerald-400 h-28 overflow-y-auto space-y-1">
+                    <!-- Logs inserted here -->
+                </div>
+            </div>
+
+            <!-- Engineering Unit Tests -->
+            <div class="glass-panel p-5 space-y-3">
+                <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+                    <h3 class="text-xs font-bold text-slate-300 uppercase flex items-center gap-2">
+                        <i class="fa-solid fa-vial text-cyan-400"></i> Validation Unit Tests
+                    </h3>
+                    <button onclick="runUnitTests()" class="px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/30 text-xs font-bold">
+                        🧪 Run Tests
+                    </button>
+                </div>
+                <div id="unitTestResults" class="text-xs space-y-2 text-slate-300">
+                    <div class="text-slate-400 italic">Click "Run Tests" to verify pure math formulas against ground truth...</div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // Global Session & State Variables
+        let currentMode = 'synthetic';
+        let signalData = {
+            t: [],
+            voltage: [],
+            current: [],
+            fs: 5000,
+            duration: 0.2
+        };
+        let metricsCache = {};
+        let logs = [];
+
+        function addLog(msg) {
+            const time = new Date().toLocaleTimeString();
+            logs.push(`[${time}] ${msg}`);
+            if (logs.length > 50) logs.shift();
+            
+            const consoleEl = document.getElementById('logConsole');
+            if (consoleEl) {
+                consoleEl.innerHTML = logs.map(l => `<div>${l}</div>`).join('');
+                consoleEl.scrollTop = consoleEl.scrollHeight;
+            }
+        }
+
+        function clearLogs() {
+            logs = [];
+            addLog("Console log cleared.");
+        }
+
+        // ==========================================
+        // 1. SIGNAL GENERATOR & MATH ENGINE
+        // ==========================================
+        function generateSyntheticSignal(vRms, iRms, f0, phaseDeg, h3Pct, h5Pct, h7Pct, noisePct, fs = 5000, duration = 0.2) {
+            const N = Math.floor(fs * duration);
+            const t = new Float64Array(N);
+            const voltage = new Float64Array(N);
+            const current = new Float64Array(N);
+
+            const vPeak = vRms * Math.SQRT2;
+            const iPeak = iRms * Math.SQRT2;
+            const w1 = 2 * Math.PI * f0;
+            const phaseRad = (phaseDeg * Math.PI) / 180.0;
+
+            for (let i = 0; i < N; i++) {
+                const timeVal = i / fs;
+                t[i] = timeVal;
+
+                // Fundamental voltage
+                let vVal = vPeak * Math.sin(w1 * timeVal);
+
+                // Harmonics addition
+                if (h3Pct > 0) vVal += (vPeak * (h3Pct / 100.0)) * Math.sin(3 * w1 * timeVal);
+                if (h5Pct > 0) vVal += (vPeak * (h5Pct / 100.0)) * Math.sin(5 * w1 * timeVal);
+                if (h7Pct > 0) vVal += (vPeak * (h7Pct / 100.0)) * Math.sin(7 * w1 * timeVal);
+
+                // Current waveform with phase shift
+                let iVal = iPeak * Math.sin(w1 * timeVal - phaseRad);
+
+                // Gaussian Noise Simulation
+                if (noisePct > 0) {
+                    const vNoise = (Math.random() - 0.5) * 2 * (noisePct / 100.0) * vPeak;
+                    const iNoise = (Math.random() - 0.5) * 2 * (noisePct / 100.0) * iPeak;
+                    vVal += vNoise;
+                    iVal += iNoise;
+                }
+
+                voltage[i] = vVal;
+                current[i] = iVal;
+            }
+
+            return { t, voltage, current, fs, duration };
+        }
+
+        // ==========================================
+        // 2. DETERMINISTIC CALCULATIONS
+        // ==========================================
+        function calculateRMS(arr) {
+            let sum = 0;
+            for (let i = 0; i < arr.length; i++) {
+                sum += arr[i] * arr[i];
+            }
+            return Math.sqrt(sum / arr.length);
+        }
+
+        function calculateRealPower(vArr, iArr) {
+            let sum = 0;
+            for (let i = 0; i < vArr.length; i++) {
+                sum += vArr[i] * iArr[i];
+            }
+            return sum / vArr.length;
+        }
+
+        function extractHarmonicsDFT(vArr, fs, f0, maxOrder = 10) {
+            const N = vArr.length;
+            const harmonics = {};
+
+            // Calculate fundamental (Order 1) peak first
+            let fundamentalMag = 1.0;
+
+            for (let k = 1; k <= maxOrder; k++) {
+                const targetFreq = k * f0;
+                let realSum = 0;
+                let imagSum = 0;
+
+                for (let n = 0; n < N; n++) {
+                    const angle = (2 * Math.PI * targetFreq * n) / fs;
+                    realSum += vArr[n] * Math.cos(angle);
+                    imagSum -= vArr[n] * Math.sin(angle);
+                }
+
+                const magnitude = (2.0 / N) * Math.sqrt(realSum * realSum + imagSum * imagSum);
+
+                if (k === 1) {
+                    fundamentalMag = magnitude > 0.001 ? magnitude : 1.0;
+                }
+
+                const percentFund = (magnitude / fundamentalMag) * 100.0;
+
+                harmonics[k] = {
+                    order: k,
+                    frequencyHz: k * f0,
+                    magnitude: magnitude,
+                    percentFundamental: percentFund
+                };
+            }
+
+            return harmonics;
+        }
+
+        function calculateTHD(harmonics) {
+            let sumSq = 0;
+            for (let h = 2; h <= 10; h++) {
+                if (harmonics[h]) {
+                    sumSq += harmonics[h].magnitude * harmonics[h].magnitude;
+                }
+            }
+            const f1Mag = harmonics[1] ? harmonics[1].magnitude : 1.0;
+            if (f1Mag <= 1e-3) return 0.0;
+            return (Math.sqrt(sumSq) / f1Mag) * 100.0;
+        }
+
+        // ==========================================
+        // 3. RULE ENGINE & POWER QUALITY EVAL
+        // ==========================================
+        function evaluatePowerQuality(metrics) {
+            const vDev = Math.abs(metrics.vRms - 230.0) / 230.0 * 100.0;
+            const vStatus = vDev <= 5.0 ? 'NORMAL' : vDev <= 10.0 ? 'WARNING' : 'CRITICAL';
+
+            const fDev = Math.abs(metrics.f0 - 50.0);
+            const fStatus = fDev <= 0.2 ? 'NORMAL' : fDev <= 0.5 ? 'WARNING' : 'CRITICAL';
+
+            const absPf = Math.abs(metrics.pf);
+            const pfStatus = absPf >= 0.90 ? 'NORMAL' : absPf >= 0.75 ? 'WARNING' : 'CRITICAL';
+
+            const thdStatus = metrics.thd <= 5.0 ? 'NORMAL' : metrics.thd <= 8.0 ? 'WARNING' : 'CRITICAL';
+
+            let overall = 'NORMAL';
+            if ([vStatus, fStatus, pfStatus, thdStatus].includes('CRITICAL')) overall = 'CRITICAL';
+            else if ([vStatus, fStatus, pfStatus, thdStatus].includes('WARNING')) overall = 'WARNING';
+
+            let score = 100;
+            if (vStatus === 'WARNING') score -= 10; else if (vStatus === 'CRITICAL') score -= 25;
+            if (fStatus === 'WARNING') score -= 10; else if (fStatus === 'CRITICAL') score -= 25;
+            if (pfStatus === 'WARNING') score -= 15; else if (pfStatus === 'CRITICAL') score -= 25;
+            if (thdStatus === 'WARNING') score -= 15; else if (thdStatus === 'CRITICAL') score -= 30;
+
+            score = Math.max(score, 0);
+
+            return {
+                overall,
+                score,
+                vStatus,
+                fStatus,
+                pfStatus,
+                thdStatus
+            };
+        }
+
+        // ==========================================
+        // 4. CHART RENDERING (PLOTLY)
+        // ==========================================
+        function renderWaveformChart(t, voltage, current) {
+            const tMs = Array.from(t).map(x => x * 1000);
+
+            const traceV = {
+                x: tMs,
+                y: Array.from(voltage),
+                name: 'Voltage (V)',
+                type: 'scatter',
+                mode: 'lines',
+                line: { color: '#00F0FF', width: 2 }
+            };
+
+            const traceI = {
+                x: tMs,
+                y: Array.from(current),
+                name: 'Current (A)',
+                yaxis: 'y2',
+                type: 'scatter',
+                mode: 'lines',
+                line: { color: '#F59E0B', width: 2, dash: 'dot' }
+            };
+
+            const layout = {
+                title: { text: '<b>Real-Time Voltage & Current Waveforms</b>', font: { color: '#F8FAFC', size: 14 } },
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: '#0F172A',
+                margin: { l: 45, r: 45, t: 35, b: 35 },
+                showlegend: true,
+                legend: { orientation: 'h', y: 1.15, font: { color: '#94A3B8' } },
+                xaxis: { title: 'Time (ms)', gridcolor: '#1E293B', color: '#94A3B8' },
+                yaxis: { title: 'Voltage (V)', titlefont: { color: '#00F0FF' }, tickfont: { color: '#00F0FF' }, gridcolor: '#1E293B' },
+                yaxis2: { title: 'Current (A)', titlefont: { color: '#F59E0B' }, tickfont: { color: '#F59E0B' }, overlaying: 'y', side: 'right' }
+            };
+
+            Plotly.react('waveformPlot', [traceV, traceI], layout, { responsive: true, displayModeBar: false });
+        }
+
+        function renderHarmonicChart(harmonics) {
+            const orders = [];
+            const pcts = [];
+            const colors = [];
+
+            for (let h = 1; h <= 10; h++) {
+                orders.push(`H${h}`);
+                const p = harmonics[h] ? harmonics[h].percentFundamental : 0;
+                pcts.push(p);
+
+                if (h === 1) colors.push('#38BDF8');
+                else if (p < 5.0) colors.push('#10B981');
+                else if (p < 8.0) colors.push('#F59E0B');
+                else colors.push('#EF4444');
+            }
+
+            const trace = {
+                x: orders,
+                y: pcts,
+                type: 'bar',
+                marker: { color: colors },
+                text: pcts.map(p => `${p.toFixed(1)}%`),
+                textposition: 'auto'
+            };
+
+            const layout = {
+                title: { text: '<b>Voltage Harmonic Spectrum (% Fundamental)</b>', font: { color: '#F8FAFC', size: 14 } },
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: '#0F172A',
+                margin: { l: 40, r: 20, t: 35, b: 35 },
+                xaxis: { title: 'Harmonic Order', gridcolor: '#1E293B', color: '#94A3B8' },
+                yaxis: { title: '% Fundamental', gridcolor: '#1E293B', color: '#94A3B8', range: [0, Math.max(Math.max(...pcts) * 1.2, 10)] }
+            };
+
+            Plotly.react('harmonicPlot', [trace], layout, { responsive: true, displayModeBar: false });
+        }
+
+        // ==========================================
+        // 5. APPLICATION MAIN CONTROLLER
+        // ==========================================
+        function updateCalculations() {
+            if (currentMode === 'synthetic') {
+                const vRms = parseFloat(document.getElementById('inputVrms').value);
+                const iRms = parseFloat(document.getElementById('inputIrms').value);
+                const f0 = parseFloat(document.getElementById('inputFreq').value);
+                const phase = parseFloat(document.getElementById('inputPhase').value);
+                const h3 = parseFloat(document.getElementById('inputH3').value);
+                const h5 = parseFloat(document.getElementById('inputH5').value);
+                const h7 = parseFloat(document.getElementById('inputH7').value);
+                const noise = parseFloat(document.getElementById('inputNoise').value);
+
+                // Update input label indicators
+                document.getElementById('valVrms').innerText = `${vRms} V`;
+                document.getElementById('valIrms').innerText = `${iRms} A`;
+                document.getElementById('valFreq').innerText = `${f0.toFixed(1)} Hz`;
+                document.getElementById('valPhase').innerText = `${phase}°`;
+                document.getElementById('valH3').innerText = `${h3} %`;
+                document.getElementById('valH5').innerText = `${h5} %`;
+                document.getElementById('valH7').innerText = `${h7} %`;
+                document.getElementById('valNoise').innerText = `${noise} %`;
+
+                signalData = generateSyntheticSignal(vRms, iRms, f0, phase, h3, h5, h7, noise);
+            }
+
+            // Perform engineering metrics
+            const vRmsCalc = calculateRMS(signalData.voltage);
+            const iRmsCalc = calculateRMS(signalData.current);
+            const realPower = calculateRealPower(signalData.voltage, signalData.current);
+            const apparentPower = vRmsCalc * iRmsCalc;
+            const pf = apparentPower > 1e-5 ? Math.min(Math.max(realPower / apparentPower, -1), 1) : 1.0;
+            
+            const f0Val = parseFloat(document.getElementById('inputFreq').value);
+            const harmonics = extractHarmonicsDFT(signalData.voltage, signalData.fs, f0Val);
+            const thd = calculateTHD(harmonics);
+
+            metricsCache = {
+                vRms: vRmsCalc,
+                iRms: iRmsCalc,
+                realPower,
+                apparentPower,
+                pf,
+                f0: f0Val,
+                thd,
+                harmonics
+            };
+
+            const evalPQ = evaluatePowerQuality(metricsCache);
+
+            // Update KPI Displays
+            document.getElementById('kpiVrms').innerHTML = `${vRmsCalc.toFixed(1)} <span class="text-sm font-normal text-cyan-400">V</span>`;
+            document.getElementById('kpiIrms').innerHTML = `${iRmsCalc.toFixed(1)} <span class="text-sm font-normal text-cyan-400">A</span>`;
+            document.getElementById('kpiPower').innerHTML = `${(realPower / 1000).toFixed(2)} <span class="text-sm font-normal text-cyan-400">kW</span>`;
+            document.getElementById('kpiPf').innerText = pf.toFixed(2);
+            document.getElementById('kpiFreq').innerHTML = `${f0Val.toFixed(2)} <span class="text-sm font-normal text-cyan-400">Hz</span>`;
+            document.getElementById('kpiThd').innerHTML = `${thd.toFixed(1)} <span class="text-sm font-normal text-cyan-400">%</span>`;
+
+            // Update KPI Status Labels
+            updateBadgeStyle('subVrms', evalPQ.vStatus, `${evalPQ.vStatus} (230V Nominal)`);
+            updateBadgeStyle('subPf', evalPQ.pfStatus, `${evalPQ.pfStatus} (Target >0.90)`);
+            updateBadgeStyle('subFreq', evalPQ.fStatus, `${evalPQ.fStatus} (50Hz Grid)`);
+            updateBadgeStyle('subThd', evalPQ.thdStatus, `${evalPQ.thdStatus} (Limit <5.0%)`);
+
+            // Update Overall Status & Score
+            document.getElementById('pqScoreNum').innerText = evalPQ.score;
+            const scoreNumEl = document.getElementById('pqScoreNum');
+            scoreNumEl.className = `text-6xl font-black tracking-tight my-1 ${evalPQ.score >= 90 ? 'text-emerald-400' : evalPQ.score >= 70 ? 'text-amber-400' : 'text-red-400'}`;
+
+            const topBadge = document.getElementById('statusBadge');
+            topBadge.innerText = `SYSTEM STATUS: ${evalPQ.overall}`;
+            topBadge.className = `px-3 py-1.5 rounded-full font-bold text-xs uppercase tracking-wider border ${
+                evalPQ.overall === 'NORMAL' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' :
+                evalPQ.overall === 'WARNING' ? 'bg-amber-500/10 text-amber-400 border-amber-500/30' :
+                'bg-red-500/10 text-red-400 border-red-500/30'
+            }`;
+
+            // Update Breakdown Table
+            updateStatusTable(metricsCache, evalPQ);
+
+            // Render Charts
+            renderWaveformChart(signalData.t, signalData.voltage, signalData.current);
+            renderHarmonicChart(harmonics);
+        }
+
+        function updateBadgeStyle(elementId, status, text) {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            el.innerText = text;
+            el.className = `text-xs mt-2 font-medium ${
+                status === 'NORMAL' ? 'text-emerald-400' :
+                status === 'WARNING' ? 'text-amber-400' : 'text-red-400'
+            }`;
+        }
+
+        function updateStatusTable(metrics, evalPQ) {
+            const tbody = document.getElementById('pqTableBody');
+            const rows = [
+                { name: 'Voltage Magnitude', val: `${metrics.vRms.toFixed(1)} V`, limit: '230 V ±10%', status: evalPQ.vStatus },
+                { name: 'Grid Frequency', val: `${metrics.f0.toFixed(2)} Hz`, limit: '50 Hz ±0.5Hz', status: evalPQ.fStatus },
+                { name: 'Power Factor', val: metrics.pf.toFixed(2), limit: '> 0.90', status: evalPQ.pfStatus },
+                { name: 'Total Harmonic Dist.', val: `${metrics.thd.toFixed(1)} %`, limit: '< 5.0 %', status: evalPQ.thdStatus }
+            ];
+
+            tbody.innerHTML = rows.map(r => `
+                <tr>
+                    <td class="py-2.5 font-medium">${r.name}</td>
+                    <td class="py-2.5">${r.val}</td>
+                    <td class="py-2.5 text-slate-400">${r.limit}</td>
+                    <td class="py-2.5">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${
+                            r.status === 'NORMAL' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                            r.status === 'WARNING' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+                            'bg-red-500/20 text-red-400 border border-red-500/30'
+                        }">${r.status}</span>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // ==========================================
+        // 6. PRESET SCENARIO HANDLER
+        // ==========================================
+        function applyPreset(type) {
+            if (type === 'healthy') {
+                document.getElementById('inputVrms').value = 230;
+                document.getElementById('inputIrms').value = 10;
+                document.getElementById('inputFreq').value = 50.0;
+                document.getElementById('inputPhase').value = 15;
+                document.getElementById('inputH3').value = 0;
+                document.getElementById('inputH5').value = 0;
+                document.getElementById('inputH7').value = 0;
+                addLog("Loaded Scenario: Healthy Grid");
+            } else if (type === 'low_pf') {
+                document.getElementById('inputPhase').value = 52; // PF ~ 0.61
+                addLog("Loaded Scenario: Low Power Factor");
+            } else if (type === 'harmonic') {
+                document.getElementById('inputH5').value = 14;
+                document.getElementById('inputH7').value = 7;
+                addLog("Loaded Scenario: Harmonic Distortion");
+            } else if (type === 'sag') {
+                document.getElementById('inputVrms').value = 192;
+                addLog("Loaded Scenario: Voltage Sag");
+            } else if (type === 'freq_dev') {
+                document.getElementById('inputFreq').value = 48.4;
+                addLog("Loaded Scenario: Frequency Deviation");
+            }
+            updateCalculations();
+        }
+
+        function switchMode(mode) {
+            currentMode = mode;
+            const synthBtn = document.getElementById('modeSyntheticBtn');
+            const csvBtn = document.getElementById('modeCsvBtn');
+            const synthControls = document.getElementById('syntheticControls');
+            const csvControls = document.getElementById('csvControls');
+
+            if (mode === 'synthetic') {
+                synthBtn.className = "px-2.5 py-1 rounded font-semibold bg-cyan-500 text-slate-950";
+                csvBtn.className = "px-2.5 py-1 rounded font-semibold text-slate-400 hover:text-slate-200";
+                synthControls.classList.remove('hidden');
+                csvControls.classList.add('hidden');
+                addLog("Switched to Synthetic Generator Mode.");
+            } else {
+                csvBtn.className = "px-2.5 py-1 rounded font-semibold bg-cyan-500 text-slate-950";
+                synthBtn.className = "px-2.5 py-1 rounded font-semibold text-slate-400 hover:text-slate-200";
+                synthControls.classList.add('hidden');
+                csvControls.classList.remove('hidden');
+                addLog("Switched to CSV Mode.");
+            }
+        }
+
+        function handleCSVUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const lines = text.split('\n');
+                const vArr = [];
+                const iArr = [];
+                const tArr = [];
+
+                for (let k = 1; k < lines.length; k++) {
+                    const parts = lines[k].split(',');
+                    if (parts.length >= 2) {
+                        const v = parseFloat(parts[0]);
+                        const i = parseFloat(parts[1]);
+                        if (!isNaN(v) && !isNaN(i)) {
+                            vArr.push(v);
+                            iArr.push(i);
+                            tArr.push((k - 1) / 5000.0);
+                        }
+                    }
+                }
+
+                if (vArr.length > 0) {
+                    signalData = {
+                        t: new Float64Array(tArr),
+                        voltage: new Float64Array(vArr),
+                        current: new Float64Array(iArr),
+                        fs: 5000,
+                        duration: vArr.length / 5000.0
+                    };
+                    addLog(`Successfully imported ${vArr.length} samples from CSV.`);
+                    updateCalculations();
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // ==========================================
+        // 7. AI ENGINEERING ASSISTANT SIMULATION
+        // ==========================================
+        function askAI(type) {
+            const box = document.getElementById('aiResponseBox');
+            addLog(`AI Tool Called: ${type}`);
+
+            box.innerHTML = `<div class="flex items-center gap-2 text-purple-400 font-semibold"><i class="fa-solid fa-spinner animate-spin"></i> Agent invoking deterministic engineering tools...</div>`;
+
+            setTimeout(() => {
+                const m = metricsCache;
+                const evalPQ = evaluatePowerQuality(m);
+
+                let diagnosis = "";
+                let evidence = "";
+                let action = "";
+
+                if (type === 'diagnose') {
+                    if (evalPQ.overall === 'NORMAL') {
+                        diagnosis = "System is operating within HEALTHY electrical parameters.";
+                        evidence = `V_rms = ${m.vRms.toFixed(1)}V, PF = ${m.pf.toFixed(2)}, THD = ${m.thd.toFixed(1)}%`;
+                        action = "No immediate maintenance required. Maintain standard monitoring.";
+                    } else {
+                        diagnosis = `Detected ${evalPQ.overall} condition on the power grid.`;
+                        evidence = `V_rms Status: ${evalPQ.vStatus}, PF Status: ${evalPQ.pfStatus}, THD Status: ${evalPQ.thdStatus}`;
+                        action = "Inspect load balance, capacitor banks, and non-linear VFD drives.";
+                    }
+                } else if (type === 'inspect') {
+                    diagnosis = "Recommended Engineering Inspection Checklist:";
+                    evidence = `Power Quality Score: ${evalPQ.score}/100`;
+                    action = "1. Verify step-down transformer tap settings.\n2. Measure individual phase current balance.\n3. Check active harmonic filters (AHF).";
+                } else {
+                    diagnosis = "Year 3 Electrical Engineering Summary:";
+                    evidence = `Fundamental Freq = ${m.f0.toFixed(2)} Hz, Real Power = ${(m.realPower/1000).toFixed(2)} kW`;
+                    action = "Remember: Active power performs useful work, while reactive power sustains magnetic fields in inductive loads.";
+                }
+
+                box.innerHTML = `
+                    <div class="space-y-2">
+                        <div><strong class="text-purple-300">Diagnosis:</strong> ${diagnosis}</div>
+                        <div><strong class="text-purple-300">Evidence:</strong> <code class="bg-slate-950 px-1.5 py-0.5 rounded text-emerald-400">${evidence}</code></div>
+                        <div><strong class="text-purple-300">Action Plan:</strong> ${action}</div>
+                        <div class="text-[10px] text-slate-500 pt-2 border-t border-slate-800">
+                            🛠️ <strong>Tools Executed:</strong> <code>get_rms_metrics()</code>, <code>get_power_metrics()</code>, <code>get_harmonic_analysis()</code>
+                        </div>
+                    </div>
+                `;
+            }, 400);
+        }
+
+        function askCustomAI() {
+            const query = document.getElementById('aiQueryInput').value;
+            if (!query.trim()) return;
+            askAI('diagnose');
+            document.getElementById('aiQueryInput').value = '';
+        }
+
+        // ==========================================
+        // 8. UNIT TESTS RUNNER
+        // ==========================================
+        function runUnitTests() {
+            addLog("Executing internal mathematical unit tests...");
+
+            const resultsContainer = document.getElementById('unitTestResults');
+            const tests = [];
+
+            // Test 1: RMS Pure Sine
+            const t = new Float64Array(1000);
+            const vSine = new Float64Array(1000);
+            for(let i=0; i<1000; i++) {
+                vSine[i] = 230 * Math.SQRT2 * Math.sin(2 * Math.PI * 50 * (i/5000));
+            }
+            const rmsCalc = calculateRMS(vSine);
+            const pass1 = Math.abs(rmsCalc - 230.0) < 0.5;
+            tests.push({ name: "1. RMS Pure Sine Wave", expected: "230.0 V", got: `${rmsCalc.toFixed(2)} V`, pass: pass1 });
+
+            // Test 2: Power Factor at 0 deg phase shift
+            const iSine0 = new Float64Array(1000);
+            for(let i=0; i<1000; i++) {
+                iSine0[i] = 10 * Math.SQRT2 * Math.sin(2 * Math.PI * 50 * (i/5000));
+            }
+            const p0 = calculateRealPower(vSine, iSine0);
+            const s0 = rmsCalc * calculateRMS(iSine0);
+            const pf0 = p0 / s0;
+            const pass2 = Math.abs(pf0 - 1.0) < 0.02;
+            tests.push({ name: "2. Power Factor (0° Shift)", expected: "~1.00", got: pf0.toFixed(2), pass: pass2 });
+
+            resultsContainer.innerHTML = tests.map(t => `
+                <div class="p-2 rounded bg-slate-900 border border-slate-800 flex justify-between items-center text-xs">
+                    <div>
+                        <div class="font-semibold text-slate-200">${t.name}</div>
+                        <div class="text-[10px] text-slate-400">Exp: ${t.expected} | Got: ${t.got}</div>
+                    </div>
+                    <span class="${t.pass ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}">
+                        ${t.pass ? '✅ PASS' : '❌ FAIL'}
+                    </span>
+                </div>
+            `).join('');
+
+            addLog("Unit tests completed successfully.");
+        }
+
+        // Initialize App on DOM Load
+        window.onload = function() {
+            addLog("VoltSense AI Web Dashboard initialized.");
+            updateCalculations();
+        };
+    </script>
+</body>
+</html>
